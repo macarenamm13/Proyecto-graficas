@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Gráficas de datos anonimizados</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f2f5f9;
+            margin: 0;
+            color: #26384a;
+        }
+
+        header {
+            background: #315d80;
+            color: white;
+            text-align: center;
+            padding: 35px 15px;
+        }
+
+        header h1 {
+            font-size: 30px;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 30px auto;
+            padding: 15px;
+        }
+
+        .resumen {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .dato {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 3px 12px #00000012;
+        }
+
+        .dato h2 {
+            color: #315d80;
+            font-size: 30px;
+        }
+
+        .graficas {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .grafica {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #00000012;
+        }
+
+        .grafica h3 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .grafica canvas {
+            max-height: 300px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #65748b;
+        }
+
+        #mensaje {
+            text-align: center;
+            color: #a52a2a;
+            margin: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>Panel de datos anonimizados</h1>
+        <p>Análisis estadístico de los usuarios</p>
+    </header>
+
+    <main>
+
+        <div class="resumen">
+
+            <div class="dato">
+                <h2 id="total">0</h2>
+                <p>Total de usuarios</p>
+            </div>
+
+            <div class="dato">
+                <h2 id="media">0</h2>
+                <p>Edad media</p>
+            </div>
+
+            <div class="dato">
+                <h2 id="poblaciones">0</h2>
+                <p>Poblaciones</p>
+            </div>
+
+        </div>
+
+        <div class="graficas">
+
+            <div class="grafica">
+                <h3>Usuarios por población</h3>
+                <canvas id="graficaPoblacion"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h3>Situación laboral</h3>
+                <canvas id="graficaLaboral"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h3>Usuarios por edad</h3>
+                <canvas id="graficaEdad"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h3>Edad media por población</h3>
+                <canvas id="graficaMedia"></canvas>
+            </div>
+
+        </div>
+
+        <p id="mensaje"></p>
+
+    </main>
+
+    <footer>
+        Proyecto académico · Datos anonimizados
+    </footer>
+
+    <script>
+
+        async function cargarDatos() {
+
+            const respuesta = await fetch("./Datos/usuarios.csv");
+
+            if (!respuesta.ok) {
+                throw new Error("No se encuentra el archivo CSV");
+            }
+
+            const texto = await respuesta.text();
+
+            const lineas = texto.trim().split(/\r?\n/);
+
+            const filas = lineas.slice(1).map(fila => fila.split(","));
+
+            const usuarios = filas.map(fila => ({
+                codigo: fila[0],
+                poblacion: fila[1].trim(),
+                situacion: fila[2].trim(),
+                edad: Number(fila[3])
+            })).filter(u => Number.isFinite(u.edad));
+
+            function contar(valores) {
+
+                const resultado = {};
+
+                valores.forEach(valor => {
+                    resultado[valor] = (resultado[valor] || 0) + 1;
+                });
+
+                return resultado;
+            }
+
+            // Usuarios por población
+
+            const poblacion = contar(
+                usuarios.map(u => u.poblacion)
+            );
+
+            // Situación laboral
+
+            function normalizar(situacion) {
+
+                const s = situacion.toLowerCase();
+
+                if (s.startsWith("activ")) return "En activo";
+
+                if (s.startsWith("desemple")) return "Desempleo";
+
+                if (s.startsWith("jubil")) return "Jubilación";
+
+                return situacion;
+            }
+
+            const laboral = contar(
+                usuarios.map(u => normalizar(u.situacion))
+            );
+
+            // Grupos de edad
+
+            const edades = {
+                "Menos de 18": 0,
+                "18-29": 0,
+                "30-44": 0,
+                "45-59": 0,
+                "60 o más": 0
+            };
+
+            usuarios.forEach(u => {
+
+                if (u.edad < 18) {
+                    edades["Menos de 18"]++;
+                } else if (u.edad <= 29) {
+                    edades["18-29"]++;
+                } else if (u.edad <= 44) {
+                    edades["30-44"]++;
+                } else if (u.edad <= 59) {
+                    edades["45-59"]++;
+                } else {
+                    edades["60 o más"]++;
+                }
+
+            });
+
+            // Edad media por población
+
+            const medias = {};
+
+            Object.keys(poblacion).forEach(p => {
+
+                const grupo = usuarios.filter(
+                    u => u.poblacion === p
+                );
+
+                medias[p] = grupo.reduce(
+                    (suma, u) => suma + u.edad, 0
+                ) / grupo.length;
+
+            });
+
+            // Indicadores generales
+
+            document.getElementById("total").textContent =
+                usuarios.length;
+
+            const edadMedia = usuarios.reduce(
+                (suma, u) => suma + u.edad, 0
+            ) / usuarios.length;
+
+            document.getElementById("media").textContent =
+                edadMedia.toFixed(1) + " años";
+
+            document.getElementById("poblaciones").textContent =
+                Object.keys(poblacion).length;
+
+            // Animaciones de los gráficos
+
+            const opciones = {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: 1800,
+                    easing: "easeOutQuart"
+                },
+                plugins: {
+                    legend: {
+                        position: "bottom"
+                    }
+                }
+            };
+
+            // Gráfico 1: población
+
+            new Chart(
+                document.getElementById("graficaPoblacion"),
+                {
+                    type: "bar",
+
+                    data: {
+                        labels: Object.keys(poblacion),
+
+                        datasets: [{
+                            label: "Número de usuarios",
+                            data: Object.values(poblacion),
+                            backgroundColor: "#4776a8",
+                            borderRadius: 7
+                        }]
+                    },
+
+                    options: {
+                        ...opciones,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    precision: 0
+                                }
+                            }
+                        }
+                    }
+                }
+            );
+
+            // Gráfico 2: situación laboral
+
+            new Chart(
+                document.getElementById("graficaLaboral"),
+                {
+                    type: "doughnut",
+
+                    data: {
+                        labels: Object.keys(laboral),
+
+                        datasets: [{
+                            data: Object.values(laboral),
+                            backgroundColor: [
+                                "#4776a8",
+                                "#70a6a1",
+                                "#e6b566",
+                                "#9585b9"
+                            ]
+                        }]
+                    },
+
+                    options: opciones
+                }
+            );
+
+            // Gráfico 3: grupos de edad
+
+            new Chart(
+                document.getElementById("graficaEdad"),
+                {
+                    type: "bar",
+
+                    data: {
+                        labels: Object.keys(edades),
+
+                        datasets: [{
+                            label: "Número de usuarios",
+                            data: Object.values(edades),
+                            backgroundColor: "#70a6a1",
+                            borderRadius: 7
+                        }]
+                    },
+
+                    options: {
+                        ...opciones,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    precision: 0
+                                }
+                            }
+                        }
+                    }
+                }
+            );
+
+            // Gráfico 4: edad media por población
+
+            new Chart(
+                document.getElementById("graficaMedia"),
+                {
+                    type: "line",
+
+                    data: {
+                        labels: Object.keys(medias),
+
+                        datasets: [{
+                            label: "Edad media",
+                            data: Object.values(medias).map(
+                                edad => Number(edad.toFixed(1))
+                            ),
+                            borderColor: "#b77a38",
+                            backgroundColor: "rgba(230,181,102,0.3)",
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 5
+                        }]
+                    },
+
+                    options: opciones
+                }
+            );
+
+        }
+
+        cargarDatos().catch(error => {
+
+            document.getElementById("mensaje").textContent =
+                "Error al cargar los datos. Comprueba el archivo CSV.";
+
+            console.error(error);
+
+        });
+
+    </script>
+
+</body>
+</html>
